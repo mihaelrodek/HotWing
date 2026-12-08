@@ -1,0 +1,30 @@
+[package]
+name = "hotwing"
+version = "1.0.0"
+authors = ["Mihael Rodek <info@kodek.hr>"]
+homepage = "https://kodek.hr/"
+repository = "https://github.com/mihaelrodek/HotWing"
+edition = "2021"
+description = "Wing designer for 4-axis hot-wire CNC foam cutters"
+license = "GPL-3.0-or-later"
+readme = "README.md"
+rust-version = "1.88"
+keywords = ["cnc", "hot-wire", "foam", "airfoil", "rc-model"]
+categories = ["science", "gui"]
+
+[[bin]]
+name = "hotwing"
+path = "src/main.rs"
+
+[dependencies]
+eframe = { version = "0.31", default-features = false, features = ["default_fonts", "glow", "x11", "wayland"] }
+egui = "0.31"
+winit = "0.30"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+rfd = "0.17"
+image = { version = "0.25", default-features = false, features = ["png"] }
+dirs = "5"
+
+[profile.release]
+opt-level = 3

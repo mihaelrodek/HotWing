@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=HotWing
+GenericName=Hot-wire foam cutter
+GenericName[hr]=Rezač pjene vrućom žicom
+Comment=Design wing panels and cut them with a hot-wire CNC foam cutter
+Comment[hr]=Izrada panela krila i rezanje vrućom žicom na CNC stroju
+Exec=hotwing %f
+Terminal=false
+Categories=Graphics;Engineering;

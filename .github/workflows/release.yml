@@ -1,0 +1,57 @@
+name: Release
+
+# Push a tag such as v1.0.0 to build the downloads for every system.
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: windows-latest, target: x86_64-pc-windows-msvc, name: hotwing-windows-x64, exe: hotwing.exe }
+          - { os: windows-latest, target: aarch64-pc-windows-msvc, name: hotwing-windows-arm64, exe: hotwing.exe }
+          - { os: macos-latest, target: aarch64-apple-darwin, name: hotwing-macos-apple-silicon, exe: hotwing }
+          - { os: macos-latest, target: x86_64-apple-darwin, name: hotwing-macos-intel, exe: hotwing }
+          - { os: ubuntu-22.04, target: x86_64-unknown-linux-gnu, name: hotwing-linux-x64, exe: hotwing }
+          - { os: ubuntu-22.04-arm, target: aarch64-unknown-linux-gnu, name: hotwing-linux-arm64, exe: hotwing }
+    runs-on: ${{ matrix.os }}
+    env:
+      # oldest macOS the program starts on
+      MACOSX_DEPLOYMENT_TARGET: "10.13"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.target }}
+      - run: cargo build --locked --release --target ${{ matrix.target }}
+      - name: Package (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory dist | Out-Null
+          Copy-Item target/${{ matrix.target }}/release/${{ matrix.exe }}, README.md, LICENSE dist/
+          Compress-Archive -Path dist/* -DestinationPath ${{ matrix.name }}.zip
+      - name: Package (macOS app)
+        if: runner.os == 'macOS'
+        run: |
+          APP=dist/HotWing.app/Contents
+          mkdir -p $APP/MacOS $APP/Resources
+          cp target/${{ matrix.target }}/release/hotwing $APP/MacOS/hotwing
+          cp packaging/macos/Info.plist $APP/Info.plist
+          cp README.md LICENSE dist/
+          (cd dist && zip -r ../${{ matrix.name }}.zip .)
+      - name: Package (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          mkdir -p dist
+          cp target/${{ matrix.target }}/release/hotwing packaging/linux/hotwing.desktop README.md LICENSE dist/
+          tar -czf ${{ matrix.name }}.tar.gz -C dist .
+      - uses: softprops/action-gh-release@v2
+        with:
+          files: ${{ matrix.name }}.*
