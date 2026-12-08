@@ -198,6 +198,151 @@ impl Default for Spar {
     }
 }
 
+/// Outline of a lightening hole.
+#[derive(Clone, Copy, Debug, Serialize, Deserialize, PartialEq, Eq)]
+pub enum HoleShape {
+    Round,
+    /// oval with rounded ends, long along the chord
+    Slot,
+}
+
+impl HoleShape {
+    pub const ALL: [HoleShape; 2] = [HoleShape::Round, HoleShape::Slot];
+    pub fn label(self) -> &'static str {
+        match self {
+            HoleShape::Round => "Round",
+            HoleShape::Slot => "Slot",
+        }
+    }
+}
+
+/// A lightening hole: a closed cut inside the profile, reached by a slit from one surface.
+/// The hole is centred on the mean line (half-way between the two surfaces) at `position`.
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
+pub struct Hole {
+    pub active: bool,
+    pub shape: HoleShape,
+    /// the slit comes from the upper surface (else from the lower one)
+    pub from_upper: bool,
+    /// position of the hole centre in % of the chord, the same at root and tip
+    pub position: f64,
+    /// root diameter (round) or height (slot), mm
+    pub root_height: f64,
+    /// root length along the chord (slot only), mm
+    pub root_length: f64,
+    /// tip sizes = root sizes x tip chord / root chord
+    pub prop_tip: bool,
+    pub tip_height: f64,
+    pub tip_length: f64,
+    /// minimum wall (mm) to both surfaces, to the other holes and to the spars
+    pub wall: f64,
+}
+
+impl Default for Hole {
+    fn default() -> Self {
+        Hole {
+            active: true,
+            shape: HoleShape::Round,
+            from_upper: false,
+            position: 35.0,
+            root_height: 10.0,
+            root_length: 20.0,
+            prop_tip: true,
+            tip_height: 10.0,
+            tip_length: 20.0,
+            wall: 3.0,
+        }
+    }
+}
+
+impl Hole {
+    /// (length along the chord, height) in mm at the root or the tip for the given tip chord /
+    /// root chord. A round hole, and a slot shorter than it is high, is as long as it is high.
+    pub fn size(&self, tip: bool, ratio: f64) -> (f64, f64) {
+        let (l, h) = if !tip {
+            (self.root_length, self.root_height)
+        } else if self.prop_tip {
+            (self.root_length * ratio, self.root_height * ratio)
+        } else {
+            (self.tip_length, self.tip_height)
+        };
+        match self.shape {
+            HoleShape::Round => (h, h),
+            HoleShape::Slot => (l.max(h), h),
+        }
+    }
+}
+
+/// A hole placed in one section: the centre, half the straight part (0 for a round hole), the
+/// radius of the ends and the point of the surface the slit starts from.
+#[derive(Clone, Copy, Debug)]
+pub struct HoleGeo {
+    pub center: P,
+    pub half: f64,
+    pub r: f64,
+    pub slit: P,
+}
+
+impl HoleGeo {
+    /// The straight centre line of the hole (one point for a round hole).
+    pub fn core(&self) -> (P, P) {
+        ([self.center[0] - self.half, self.center[1]], [self.center[0] + self.half, self.center[1]])
+    }
+}
+
+/// Closed outline of a hole with the centre `c`, half straight length `half` and end radius
+/// `r`. It starts and ends at the top (`dir` = 1) or the bottom (`dir` = -1) of the hole, in
+/// the middle. A round hole always has 37 points, a slot 40.
+pub fn hole_outline(c: P, half: f64, r: f64, round: bool, dir: f64) -> Vec<P> {
+    let at = |cx: f64, deg: f64| -> P {
+        let (s, co) = deg.to_radians().sin_cos();
+        [cx + r * s, c[1] + dir * r * co]
+    };
+    if round {
+        (0..=36).map(|k| at(c[0], k as f64 * 10.0)).collect()
+    } else {
+        let mut v = vec![[c[0], c[1] + dir * r]];
+        v.extend((0..=18).map(|k| at(c[0] + half, k as f64 * 10.0)));
+        v.extend((18..=36).map(|k| at(c[0] - half, k as f64 * 10.0)));
+        v.push([c[0], c[1] + dir * r]);
+        v
+    }
+}
+
+fn pt_seg(p: P, a: P, b: P) -> f64 {
+    let (dx, dy) = (b[0] - a[0], b[1] - a[1]);
+    let l2 = dx * dx + dy * dy;
+    let t = if l2 <= 1e-18 { 0.0 } else { (((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / l2).clamp(0.0, 1.0) };
+    (p[0] - a[0] - t * dx).hypot(p[1] - a[1] - t * dy)
+}
+
+/// Shortest distance between two segments.
+pub fn seg_seg(a1: P, a2: P, b1: P, b2: P) -> f64 {
+    let cross = |o: P, p: P, q: P| (p[0] - o[0]) * (q[1] - o[1]) - (p[1] - o[1]) * (q[0] - o[0]);
+    let (d1, d2) = (cross(b1, b2, a1), cross(b1, b2, a2));
+    let (d3, d4) = (cross(a1, a2, b1), cross(a1, a2, b2));
+    if d1 * d2 < 0.0 && d3 * d4 < 0.0 {
+        return 0.0;
+    }
+    pt_seg(a1, b1, b2).min(pt_seg(a2, b1, b2)).min(pt_seg(b1, a1, a2)).min(pt_seg(b2, a1, a2))
+}
+
+/// Smallest distance between the outline of a placed hole and the profile outline (both
+/// surfaces and the trailing edge between them). Negative or zero when they touch.
+pub fn hole_clearance(ps: &PlacedSection, g: &HoleGeo) -> f64 {
+    let (a, b) = g.core();
+    let mut d = f64::MAX;
+    for s in [&ps.cut_upper, &ps.cut_lower] {
+        for w in s.windows(2) {
+            d = d.min(seg_seg(w[0], w[1], a, b));
+        }
+    }
+    if let (Some(u), Some(l)) = (ps.cut_upper.last(), ps.cut_lower.last()) {
+        d = d.min(seg_seg(*u, *l, a, b));
+    }
+    d - g.r
+}
+
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
 pub struct XLe {
     pub alpha: f64,
@@ -283,6 +428,10 @@ pub struct Panel {
     pub te_cut: TeCut,
     pub smooth: bool,
     pub spars: Vec<Spar>,
+    /// lightening holes; not written when there are none, so older files and files without
+    /// holes stay as they were
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub holes: Vec<Hole>,
 }
 
 impl Default for Panel {
@@ -304,6 +453,7 @@ impl Default for Panel {
             te_cut: TeCut::Mean, // panel +0x3a4 = 1 in the constructor (0x45255e)
             smooth: false,
             spars: (0..10).map(|_| Spar::default()).collect(),
+            holes: Vec::new(),
         }
     }
 }
@@ -422,6 +572,119 @@ impl Panel {
     /// Area of the panel in dm².
     pub fn area_dm2(&self) -> f64 {
         0.5 * (self.root.chord + self.tip_section().chord) * self.span / 10000.0
+    }
+
+    /// A hole placed in the root (tip=false) or tip section `ps` (from `place`): centred on the
+    /// mean line at its position, the slit point on the surface it is reached from.
+    pub fn hole_geo(&self, ps: &PlacedSection, h: &Hole, tip: bool) -> HoleGeo {
+        let (len, ht) = h.size(tip, self.ratio());
+        let x = ps.x_le + h.position / 100.0 * ps.chord;
+        let (yu, yl) = (interp(&ps.cut_upper, x), interp(&ps.cut_lower, x));
+        HoleGeo { center: [x, (yu + yl) / 2.0], half: ((len - ht) / 2.0).max(0.0), r: ht / 2.0, slit: [x, if h.from_upper { yu } else { yl }] }
+    }
+
+    /// Why an active hole cannot be cut, for every such hole: (index in `holes`, English reason).
+    /// Checked at the root and at the tip: the position, the size, the wall to both surfaces,
+    /// to the other active holes and to the active spars.
+    pub fn hole_problems(&self) -> Vec<(usize, &'static str)> {
+        let mut out = Vec::new();
+        if self.holes.iter().all(|h| !h.active) {
+            return out;
+        }
+        if !self.wing_panel {
+            for (i, h) in self.holes.iter().enumerate() {
+                if h.active {
+                    out.push((i, "holes are only cut in a wing panel"));
+                }
+            }
+            return out;
+        }
+        let ps = [self.place(false), self.place(true)];
+        let ratio = self.ratio();
+        let geo: Vec<[HoleGeo; 2]> = self.holes.iter().map(|h| [self.hole_geo(&ps[0], h, false), self.hole_geo(&ps[1], h, true)]).collect();
+        for (i, h) in self.holes.iter().enumerate() {
+            if !h.active {
+                continue;
+            }
+            let why = (|| {
+                if !(h.position > 0.0 && h.position < 100.0) {
+                    return Some("position outside the chord");
+                }
+                for s in 0..2 {
+                    let (l, ht) = h.size(s == 1, ratio);
+                    if !(ht > 0.0 && l > 0.0) {
+                        return Some("size must be above zero");
+                    }
+                }
+                for s in 0..2 {
+                    let g = &geo[i][s];
+                    let x = g.center[0];
+                    if interp(&ps[s].cut_upper, x) <= interp(&ps[s].cut_lower, x) || hole_clearance(&ps[s], g) < h.wall - 1e-9 {
+                        return Some("closer to a surface than the minimum wall");
+                    }
+                }
+                for (j, o) in self.holes.iter().enumerate() {
+                    if j == i || !o.active {
+                        continue;
+                    }
+                    for s in 0..2 {
+                        let (a, b) = (&geo[i][s], &geo[j][s]);
+                        let ((a1, a2), (b1, b2)) = (a.core(), b.core());
+                        if seg_seg(a1, a2, b1, b2) - a.r - b.r < h.wall.max(o.wall) - 1e-9 {
+                            return Some("closer to another hole than the minimum wall");
+                        }
+                    }
+                }
+                for s in 0..2 {
+                    if self.hole_hits_spar(&ps[s], h, &geo[i][s], s == 1) {
+                        return Some("overlaps a spar");
+                    }
+                }
+                None
+            })();
+            if let Some(w) = why {
+                out.push((i, w));
+            }
+        }
+        out
+    }
+
+    /// The hole (with its wall) reaches into the slot of an active spar, or its slit goes
+    /// through one.
+    fn hole_hits_spar(&self, ps: &PlacedSection, h: &Hole, g: &HoleGeo, tip: bool) -> bool {
+        let ratio = self.ratio();
+        let (hx0, hx1) = (g.center[0] - g.half - g.r - h.wall, g.center[0] + g.half + g.r + h.wall);
+        for sp in self.spars.iter().filter(|s| s.active) {
+            let (w, e) = if tip { (sp.width_at_tip(ratio), sp.thickness_at_tip(ratio)) } else { (sp.root_width, sp.root_thickness) };
+            let pct = if sp.in_percent { sp.position } else { sp.position / self.root.chord.max(1e-9) * 100.0 };
+            let xs = ps.x_le + pct / 100.0 * ps.chord;
+            let (x0, x1) = match sp.kind {
+                SparKind::Rudder => (ps.x_le + e - w / 2.0, ps.x_le + e + w / 2.0),
+                SparKind::Aileron => (xs, xs + w),
+                _ => (xs - w / 2.0, xs + w / 2.0),
+            };
+            if hx1 < x0 || hx0 > x1 {
+                continue;
+            }
+            if sp.kind == SparKind::Rudder {
+                return true;
+            }
+            let upper = sp.kind.upper();
+            let depth = match sp.kind {
+                SparKind::LowerRound | SparKind::UpperRound => e + w,
+                _ => e,
+            };
+            let hit = if upper {
+                g.center[1] + g.r + h.wall > interp(&ps.cut_upper, xs) - depth
+            } else {
+                g.center[1] - g.r - h.wall < interp(&ps.cut_lower, xs) + depth
+            };
+            let slit = upper == h.from_upper && g.center[0] >= x0 && g.center[0] <= x1;
+            if hit || slit {
+                return true;
+            }
+        }
+        false
     }
 }
 

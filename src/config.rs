@@ -242,6 +242,9 @@ pub struct Settings {
     /// look for a newer version at start, download it and use it after a restart
     #[serde(default = "default_true")]
     pub auto_update: bool,
+    /// the welcome card and the tour were seen (or skipped)
+    #[serde(default)]
+    pub onboarding_done: bool,
 }
 
 fn default_true() -> bool {
@@ -264,6 +267,7 @@ impl Default for Settings {
             ui_mode: crate::theme::UiMode::default(),
             modern_dark: true,
             auto_update: true,
+            onboarding_done: false,
         }
     }
 }

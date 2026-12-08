@@ -41,8 +41,9 @@ HotWing takes a wing from an idea to a file your foam cutter can run.
 
 | Area | What you get |
 |---|---|
-| Wing design | Root and tip profiles, wing panels, spars, X leading edge, elliptical wings, complex shapes |
-| Profiles | Opens `.dat` and `.cor` co-ordinate files and `.dxf` drawings; exports profiles as `.dxf` |
+| Wing design | Root and tip profiles, wing panels, spars, lightening holes, X leading edge, elliptical and delta wings, complex shapes |
+| Profiles | Profile library: NACA 4- and 5-digit profiles from their numbers, and your own folder of profile files with a preview. Opens `.dat` and `.cor` co-ordinate files and `.dxf` drawings; exports profiles as `.dxf` |
+| Figures | Area, foam volume and foam mass of each panel and of the whole wing |
 | Cutting | Panel cut, foam cut, block shaping, spar cut, wire cleaning, test cut, script execution |
 | Machine setup | Table configuration, foam types (speed, kerf, heat), zero axis |
 | Output | `.cut` scripts and 4-axis G-code (G93 inverse-time feed) |
@@ -146,6 +147,12 @@ The *Profile* and *Wing* boxes in the tool bar show the zoom and set it to a fix
 
 The language is also under View → *Jezik / Language*, the interface under View → *Interface*.
 
+### First start
+
+The first time HotWing starts, a welcome card lets you pick the language and the interface, and
+offers a short tour of the window in nine steps. *Skip* or <kbd>Esc</kbd> closes it at any point;
+the arrow keys move between the steps. Start the tour again from Help → *Show me around*.
+
 Settings are kept in:
 
 | System | Folder |
@@ -182,6 +189,8 @@ tag such as `v1.1.0` builds the downloads and attaches them to a release
 |---|---|
 | `src/model.rs`, `src/profile.rs` | Wing, panels, profiles, profile file formats |
 | `src/cut.rs` | Wire path, speed, heat, kerf, `.cut` and G-code writers |
+| `src/airfoils.rs`, `src/delta.rs`, `src/lightening.rs`, `src/mass.rs` | Profile library, delta wing tool, lightening holes, mass and volume |
+| `src/onboarding.rs`, `src/update.rs` | Welcome card and tour, self-update |
 | `src/cnc.rs` | Reader and writer for the old `.cnc` project files |
 | `src/config.rs` | Settings, machine tables, foam types |
 | `src/app.rs`, `src/dialogs.rs`, `src/views.rs`, `src/icons.rs` | Classic interface |

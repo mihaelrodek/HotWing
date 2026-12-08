@@ -54,6 +54,10 @@ pub struct Dialogs {
     pub align: Option<crate::dialogs::AlignState>,
     pub message: Option<(String, String)>,
     pub export_gcode: Option<(Trajectory, crate::cut::GcodeOptions)>,
+    pub airfoils: Option<crate::airfoils::State>,
+    pub delta: Option<crate::delta::State>,
+    pub lightening: Option<crate::lightening::State>,
+    pub mass: Option<crate::mass::State>,
 }
 
 pub struct HotWingApp {
@@ -83,6 +87,8 @@ pub struct HotWingApp {
     pub untitled: usize,
     /// the search for a newer version, and what became of it
     pub updater: crate::update::Updater,
+    /// the welcome card and the tour of the window
+    pub onboarding: crate::onboarding::Onboarding,
 }
 
 impl HotWingApp {
@@ -142,7 +148,12 @@ impl HotWingApp {
             screenshot: screenshot.map(|p| Screenshot { path: p, frames: 0, requested: false }),
             untitled: 1,
             updater: crate::update::Updater::default(),
+            onboarding: crate::onboarding::Onboarding::default(),
         };
+        // first start: the welcome card (never while a picture of the window is taken)
+        if app.screenshot.is_none() && !app.settings.onboarding_done {
+            app.onboarding.start(true);
+        }
         // a newer version: never while a picture of the window is taken, never for a build folder
         // (unless `HOTWING_UPDATE_FROM` asks for a try)
         if app.screenshot.is_none() && app.settings.auto_update && (!crate::update::is_dev_build() || std::env::var("HOTWING_UPDATE_FROM").is_ok()) {
@@ -165,6 +176,16 @@ impl HotWingApp {
             "spars" => app.dlg.spars = Some((app.project.panel().spars.clone(), 0)),
             "ellipse" => app.dlg.ellipse = Some(crate::dialogs::EllipseState::new(app.project.panel())),
             "about" => app.dlg.about = true,
+            "airfoils" => app.dlg.airfoils = Some(crate::airfoils::State::new(&app)),
+            "delta" => app.dlg.delta = Some(crate::delta::State::new(&app)),
+            "lightening" => app.dlg.lightening = Some(crate::lightening::State::new(&app)),
+            "mass" => app.dlg.mass = Some(crate::mass::State::new(&app)),
+            "welcome" => app.onboarding.start(true),
+            // "tour1" .. "tour9": a step of the tour
+            d if d.starts_with("tour") => {
+                let n = d[4..].parse::<usize>().unwrap_or(1).clamp(1, crate::onboarding::STEPS.len());
+                app.onboarding.stage = crate::onboarding::Stage::Tour(n - 1);
+            }
             "wing" => app.view = View::Wing,
             "profile" => app.view = View::Profile,
             "preview" => {
@@ -643,6 +664,24 @@ impl HotWingApp {
                         self.dlg.xle = Some((p.root.xle.clone(), p.tip_section().xle.clone()));
                         ui.close_menu();
                     }
+                    if ui.button(tr("Lightening holes...")).clicked() {
+                        self.dlg.lightening = Some(crate::lightening::State::new(self));
+                        ui.close_menu();
+                    }
+                    ui.separator();
+                    if ui.button(tr("Profile library...")).clicked() {
+                        self.dlg.airfoils = Some(crate::airfoils::State::new(self));
+                        ui.close_menu();
+                    }
+                    if ui.button(tr("Delta wing...")).clicked() {
+                        self.dlg.delta = Some(crate::delta::State::new(self));
+                        ui.close_menu();
+                    }
+                    if ui.button(tr("Mass and volume...")).clicked() {
+                        self.dlg.mass = Some(crate::mass::State::new(self));
+                        ui.close_menu();
+                    }
+                    ui.separator();
                     ui.menu_button(tr("Export"), |ui| {
                         if ui.button(tr("Root profile")).clicked() {
                             ui.close_menu();
@@ -703,6 +742,10 @@ impl HotWingApp {
                         self.dlg.help = true;
                         ui.close_menu();
                     }
+                    if ui.button(tr("Show me around")).clicked() {
+                        self.onboarding.start(false);
+                        ui.close_menu();
+                    }
                     if ui.button(tr("About...")).clicked() {
                         self.dlg.about = true;
                         ui.close_menu();
@@ -711,6 +754,7 @@ impl HotWingApp {
                 // the Classic / Modern switch, at the right end of the bar
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                     let (resp, want) = crate::theme::mode_switch(ui, tr("Classic"), tr("Modern"));
+                    crate::onboarding::mark(ui.ctx(), crate::onboarding::Anchor::Switch, resp.rect);
                     let tip = tr("Switch between the classic and the modern interface");
                     let mid_y = resp.rect.center().y;
                     if resp.on_hover_text(tip).hovered() {
@@ -1127,6 +1171,8 @@ impl HotWingApp {
     fn pane_body(&mut self, ui: &mut egui::Ui, which: View) {
         let id = if which == View::Wing { "wing_scroll" } else { "profile_scroll" };
         let nav = pane_navigation(ui);
+        let part = if which == View::Wing { crate::onboarding::Anchor::Wing } else { crate::onboarding::Anchor::Profile };
+        crate::onboarding::mark(ui.ctx(), part, ui.available_rect_before_wrap());
         let out = egui::ScrollArea::both().id_salt(id).auto_shrink([false, false]).show(ui, |ui| {
             let r = if which == View::Profile {
                 let paths = self.last_cut.as_ref().map(|c| (c.root_path.as_slice(), c.tip_path.as_slice()));
@@ -1342,6 +1388,7 @@ impl eframe::App for HotWingApp {
         self.status(ctx);
         self.central(ctx);
         crate::dialogs::show_all(self, ctx);
+        crate::onboarding::show(self, ctx);
         if self.screenshot.is_some() && std::env::var("HOTWING_DIALOG").as_deref() == Ok("widgets") {
             app_modern::widget_gallery(ctx);
         }

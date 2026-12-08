@@ -3,7 +3,7 @@
 use crate::i18n::{tr, trd};
 use crate::config::Colors;
 use crate::cut::Trajectory;
-use crate::model::{LeCut, Panel, Project, TeCut};
+use crate::model::{HoleShape, LeCut, Panel, Project, TeCut};
 use crate::profile::P;
 use egui::{Align2, Color32, FontId, Pos2, Rect, Sense, Shape, Stroke, StrokeKind, Vec2};
 
@@ -300,6 +300,24 @@ pub fn draw_section(
     }
     if let Some(path) = cut_path {
         polyline(painter, m, path, lk.cut);
+    }
+    // lightening holes: outline and slit in the colour of the surface they are cut from, a hole
+    // that does not fit in the error colour, its number inside
+    if panel.wing_panel && panel.holes.iter().any(|h| h.active) {
+        let bad = panel.hole_problems();
+        let err = if lk.modern { crate::theme::modern().danger } else { c32(colors.error) };
+        for (i, h) in panel.holes.iter().enumerate().filter(|(_, h)| h.active) {
+            let g = panel.hole_geo(&s, h, tip);
+            let col = if bad.iter().any(|b| b.0 == i) { err } else if h.from_upper { cu_c } else { cl_c };
+            let dir = if h.from_upper { 1.0 } else { -1.0 };
+            let o = crate::model::hole_outline(g.center, g.half, g.r.max(0.0), h.shape == HoleShape::Round, dir);
+            let st = Stroke::new(lk.outline_w, col);
+            polyline(painter, m, &o, st);
+            polyline(painter, m, &[g.slit, o[0]], st);
+            if g.r as f32 * m.scale > 7.0 {
+                painter.text(m.p(g.center), Align2::CENTER_CENTER, format!("{}", i + 1), lk.num_font2.clone(), col);
+            }
+        }
     }
     // spars outline
     if panel.wing_panel {

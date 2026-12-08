@@ -1279,3 +1279,172 @@ mod tests {
         assert_eq!(load_hpgl(b"PEA`_;"), vec![[17.0 * 0.025, 0.0]]);
     }
 }
+
+// ---------------------------------------------------------------------------------------------
+// NACA 4- and 5-digit sections from their digits
+// ---------------------------------------------------------------------------------------------
+
+/// Camber line constants of the NACA 5-digit series for a design lift coefficient of 0.3
+/// (Jacobs and Pinkerton, NACA Report 537, 1936): `(r, k1, k2/k1)`.
+/// Standard camber line (third digit 0), index = position digit 1..=5.
+const NACA5_STANDARD: [(f64, f64); 5] = [
+    (0.0580, 361.4),
+    (0.1260, 51.64),
+    (0.2025, 15.957),
+    (0.2900, 6.643),
+    (0.3910, 3.230),
+];
+/// Reflexed camber line (third digit 1), index = position digit 2..=5.
+const NACA5_REFLEXED: [(f64, f64, f64); 4] = [
+    (0.1300, 51.99, 0.000764),
+    (0.2170, 15.793, 0.006770),
+    (0.3180, 6.520, 0.030300),
+    (0.4410, 3.191, 0.135500),
+];
+
+/// NACA 5-digit section "LPQXX": design lift coefficient `L * 0.15`, position of maximum
+/// camber `P / 20` of the chord (as the camber line is defined), Q = 0 standard or 1 reflexed
+/// camber line, XX = thickness in % of the chord.
+pub fn naca5(l: u32, p: u32, q: u32, xx: u32, name: &str) -> Result<Airfoil, String> {
+    if !(1..=9).contains(&l) {
+        return Err("The first digit (design lift) must be 1 to 9".into());
+    }
+    if !(1..=5).contains(&p) {
+        return Err("The second digit (camber position) must be 1 to 5".into());
+    }
+    if q > 1 {
+        return Err("The third digit must be 0 (standard) or 1 (reflexed)".into());
+    }
+    if q == 1 && p < 2 {
+        return Err("No reflexed camber line exists for the second digit 1".into());
+    }
+    if !(1..=40).contains(&xx) {
+        return Err("The thickness must be 01 to 40 %".into());
+    }
+    let t = xx as f64 / 100.0;
+    // k1 is tabulated for CL = 0.3 (L = 2) and scales with the design lift
+    let scale = l as f64 / 2.0;
+    let n = 40;
+    let mut upper = Vec::new();
+    let mut lower = Vec::new();
+    for i in 0..=n {
+        let beta = std::f64::consts::PI * i as f64 / n as f64;
+        let x = 0.5 * (1.0 - beta.cos());
+        let yt = 5.0 * t
+            * (0.2969 * x.sqrt() - 0.1260 * x - 0.3516 * x * x + 0.2843 * x.powi(3)
+                - 0.1036 * x.powi(4));
+        let yc = if q == 0 {
+            let (r, k1) = NACA5_STANDARD[p as usize - 1];
+            let k1 = k1 * scale;
+            if x < r {
+                k1 / 6.0 * (x.powi(3) - 3.0 * r * x * x + r * r * (3.0 - r) * x)
+            } else {
+                k1 * r.powi(3) / 6.0 * (1.0 - x)
+            }
+        } else {
+            let (r, k1, k21) = NACA5_REFLEXED[p as usize - 2];
+            let k1 = k1 * scale;
+            let common = -k21 * (1.0 - r).powi(3) * x - r.powi(3) * x + r.powi(3);
+            if x < r {
+                k1 / 6.0 * ((x - r).powi(3) + common)
+            } else {
+                k1 / 6.0 * (k21 * (x - r).powi(3) + common)
+            }
+        };
+        upper.push([x, yc + yt]);
+        lower.push([x, yc - yt]);
+    }
+    let curve = closed_curve(&upper, &lower);
+    Ok(Airfoil { name: name.to_string(), upper, lower, curve, file: String::new() })
+}
+
+/// Profile from NACA digits: 4 digits ("2412", "0009") or 5 digits ("23012", "23112").
+/// The error text is English; the caller translates it.
+pub fn naca_from_digits(digits: &str) -> Result<Airfoil, String> {
+    let d = digits.trim();
+    if !d.chars().all(|c| c.is_ascii_digit()) || d.is_empty() {
+        return Err("Only digits 0 to 9 are allowed".into());
+    }
+    let v: Vec<u32> = d.chars().map(|c| c as u32 - '0' as u32).collect();
+    let name = format!("NACA {d}");
+    match v.len() {
+        4 => {
+            let xx = v[2] * 10 + v[3];
+            if xx == 0 {
+                return Err("The thickness must be 01 to 99 %".into());
+            }
+            if (v[0] == 0) != (v[1] == 0) {
+                return Err("Camber and its position must both be 0 or both not 0".into());
+            }
+            Ok(naca4(v[0] as f64 / 100.0, v[1] as f64 / 10.0, xx as f64 / 100.0, &name))
+        }
+        5 => naca5(v[0], v[1], v[2], v[3] * 10 + v[4], &name),
+        _ => Err("Enter 4 or 5 digits".into()),
+    }
+}
+
+#[cfg(test)]
+mod naca_tests {
+    /// The published figure for NACA 23012: a maximum camber of 1.84 % of the chord.
+    #[test]
+    fn naca_23012_has_the_published_camber() {
+        let (camber, thickness) = super::naca_from_digits("23012").unwrap().camber_thickness();
+        assert!((camber - 0.0184).abs() < 0.0006, "camber {camber}");
+        assert!((thickness - 0.12).abs() < 0.002, "thickness {thickness}");
+    }
+
+    use super::*;
+
+    #[test]
+    fn four_digits_match_naca4() {
+        let a = naca_from_digits("2412").unwrap();
+        let b = naca4(0.02, 0.4, 0.12, "x");
+        assert_eq!(a.upper, b.upper);
+        assert_eq!(a.lower, b.lower);
+    }
+
+    #[test]
+    fn symmetric_0012() {
+        let a = naca_from_digits("0012").unwrap();
+        for (u, l) in a.upper.iter().zip(&a.lower) {
+            assert_eq!(u[0], l[0]);
+            assert!((u[1] + l[1]).abs() < 1e-12);
+        }
+        let (c, t) = a.camber_thickness();
+        assert!(c.abs() < 1e-9);
+        assert!((t - 0.12).abs() < 0.002, "{t}");
+        assert!(naca_from_digits("0009").is_ok());
+    }
+
+    #[test]
+    fn five_digits() {
+        let a = naca_from_digits("23012").unwrap();
+        let (c, t) = a.camber_thickness();
+        assert!((t - 0.12).abs() < 0.002, "{t}");
+        assert!(c > 0.005 && c < 0.03, "{c}");
+        // position of the maximum of the mean line
+        let m = a.mean_line();
+        let best = m.iter().fold(m[0], |b, p| if p[1] > b[1] { *p } else { b });
+        assert!((best[0] - 0.15).abs() < 0.06, "{best:?}");
+        let r = naca_from_digits("23112").unwrap();
+        assert_ne!(a.upper, r.upper);
+        // closed at the leading edge, ordered leading edge to trailing edge
+        for s in [&a, &r] {
+            assert_eq!(s.upper[0][0], 0.0);
+            assert!((s.upper[0][1] - s.lower[0][1]).abs() < 1e-12);
+            assert!(s.upper.windows(2).all(|w| w[1][0] > w[0][0]));
+            assert!(s.lower.windows(2).all(|w| w[1][0] > w[0][0]));
+            assert!((s.upper.last().unwrap()[0] - 1.0).abs() < 1e-12);
+        }
+        // reflexed line returns towards zero camber at the trailing edge
+        let tail = r.mean_line();
+        assert!(tail[tail.len() - 1][1].abs() < 1e-3);
+    }
+
+    #[test]
+    fn invalid_digits() {
+        for d in ["12", "abcd", "99999", "", "1", "2400", "23412", "00000", "24"] {
+            assert!(naca_from_digits(d).is_err(), "{d}");
+        }
+    }
+}

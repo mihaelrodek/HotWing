@@ -908,6 +908,65 @@ pub fn show_all(app: &mut HotWingApp, ctx: &egui::Context) {
     align(app, ctx);
     about(app, ctx);
     help(app, ctx);
+    features(app, ctx);
+}
+
+/// The windows that live in their own modules.
+fn features(app: &mut HotWingApp, ctx: &egui::Context) {
+    crate::airfoils::show(app, ctx);
+    crate::delta::show(app, ctx);
+    crate::lightening::show(app, ctx);
+    crate::mass::show(app, ctx);
+}
+
+/// A window in the look of the current interface, for the modules that draw their own window.
+/// `title` is the English title; it is translated here.
+pub(crate) fn feature_window<'a>(ctx: &egui::Context, title: &str) -> egui::Window<'a> {
+    if crate::theme::is_modern() {
+        modern::feature_window(ctx, title)
+    } else {
+        egui::Window::new(trd(title)).id(egui::Id::new(title)).collapsible(false).resizable(false).default_pos(egui::pos2(120.0, 90.0))
+    }
+}
+
+/// Call first inside a `feature_window`: sets what every window of the interface shares.
+pub(crate) fn feature_sheet(ui: &mut egui::Ui) {
+    if crate::theme::is_modern() {
+        modern::feature_sheet(ui);
+    }
+}
+
+/// The OK / Cancel bar at the bottom of a `feature_window`. Returns (ok, cancel).
+pub(crate) fn feature_ok_cancel(ui: &mut egui::Ui) -> (bool, bool) {
+    if crate::theme::is_modern() {
+        modern::feature_ok_cancel(ui)
+    } else {
+        ok_cancel(ui)
+    }
+}
+
+/// `feature_ok_cancel` whose OK can be switched off (Cancel always works).
+pub(crate) fn feature_ok_cancel_if(ui: &mut egui::Ui, ok_enabled: bool) -> (bool, bool) {
+    if crate::theme::is_modern() {
+        return modern::feature_ok_cancel_if(ui, ok_enabled);
+    }
+    let (mut ok, mut cancel) = (false, false);
+    ui.separator();
+    ui.horizontal(|ui| {
+        ok = ui.add_enabled(ok_enabled, egui::Button::new(tr("   OK   "))).clicked();
+        cancel = ui.button(tr(" Cancel ")).clicked();
+    });
+    (ok, cancel)
+}
+
+/// A bottom bar with one button that closes the window. Returns true when it was pressed.
+pub(crate) fn feature_close(ui: &mut egui::Ui) -> bool {
+    if crate::theme::is_modern() {
+        modern::feature_close(ui)
+    } else {
+        ui.separator();
+        ui.button(tr(" Close ")).clicked()
+    }
 }
 
 fn win(title: &str) -> egui::Window<'_> {
@@ -3068,7 +3127,37 @@ mod modern {
             reserve_scrim(ctx, egui::Id::new(tr("HotWing help")));
         }
         super::help(app, ctx);
+        super::features(app, ctx);
         scrim(ctx);
+    }
+
+    pub(super) fn feature_window<'a>(ctx: &egui::Context, title: &str) -> egui::Window<'a> {
+        mwin(ctx, title)
+    }
+
+    pub(super) fn feature_sheet(ui: &mut egui::Ui) {
+        sheet(ui);
+    }
+
+    pub(super) fn feature_ok_cancel(ui: &mut egui::Ui) -> (bool, bool) {
+        ok_cancel(ui)
+    }
+
+    pub(super) fn feature_ok_cancel_if(ui: &mut egui::Ui, ok_enabled: bool) -> (bool, bool) {
+        let (mut ok, mut cancel) = (false, false);
+        bar(ui, |ui, right| if right {
+            cancel = secondary(ui, true, tr(" Cancel ")).clicked();
+            ok = primary(ui, ok_enabled, tr("   OK   ")).clicked();
+        });
+        (ok, cancel)
+    }
+
+    pub(super) fn feature_close(ui: &mut egui::Ui) -> bool {
+        let mut close = false;
+        bar(ui, |ui, right| if right {
+            close = primary(ui, true, tr(" Close ")).clicked();
+        });
+        close
     }
 
     fn message(app: &mut HotWingApp, ctx: &egui::Context) {

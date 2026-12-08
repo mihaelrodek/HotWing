@@ -1,9 +1,11 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod airfoils;
 mod app;
 mod cnc;
 mod config;
 mod cut;
+mod delta;
 mod dialogs;
 mod i18n;
 mod i18n_de;
@@ -14,7 +16,10 @@ mod i18n_it;
 mod i18n_pl;
 mod i18n_sl;
 mod icons;
+mod lightening;
+mod mass;
 mod model;
+mod onboarding;
 mod profile;
 #[cfg(test)]
 mod tests;

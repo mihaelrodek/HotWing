@@ -185,6 +185,11 @@ fn install_in(release: &Release, exe: &Path, work: &Path) -> Result<(), String> 
         let (from, to) = (new_contents.join("Info.plist"), contents.join("Info.plist"));
         if from.is_file() && to.is_file() {
             let _ = std::fs::copy(from, to);
+            // the icon of the bundle, named by the new Info.plist
+            let icon = new_contents.join("Resources/HotWing.icns");
+            if icon.is_file() && std::fs::create_dir_all(contents.join("Resources")).is_ok() {
+                let _ = std::fs::copy(icon, contents.join("Resources/HotWing.icns"));
+            }
         }
     }
     Ok(())

@@ -488,6 +488,8 @@ fn read_panel(r: &mut Rd, ver: u32) -> Result<(Panel, PanelCut), String> {
         te_cut,
         smooth: false,
         spars,
+        // the old format has no lightening holes
+        holes: Vec::new(),
     };
     p.sync();
     Ok((p, c))

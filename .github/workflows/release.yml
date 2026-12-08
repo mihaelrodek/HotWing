@@ -44,6 +44,7 @@ jobs:
           mkdir -p $APP/MacOS $APP/Resources
           cp target/${{ matrix.target }}/release/hotwing $APP/MacOS/hotwing
           cp packaging/macos/Info.plist $APP/Info.plist
+          cp packaging/macos/HotWing.icns $APP/Resources/HotWing.icns
           cp README.md LICENSE dist/
           (cd dist && zip -r ../${{ matrix.name }}.zip .)
       - name: Package (Linux)

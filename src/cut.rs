@@ -5,7 +5,7 @@
 //! comments are the functions of the original the rule was read from.
 
 use crate::config::{Axis, Foam, Table};
-use crate::model::{LeCut, Panel, SparKind, TeCut};
+use crate::model::{hole_outline, HoleShape, LeCut, Panel, SparKind, TeCut};
 use crate::profile::P;
 
 #[derive(Clone, Debug, PartialEq)]
@@ -625,6 +625,31 @@ struct SparC {
     raw_e1: f64,
 }
 
+/// A lightening hole ready to cut. Index 0 root, 1 tip.
+#[derive(Clone, Debug)]
+struct HoleC {
+    /// number of the hole in the panel list (from 1), for the labels and the messages
+    num: usize,
+    upper: bool,
+    round: bool,
+    /// x of the hole centre at the root (cut frame); the tip follows the root point by point
+    x0: f64,
+    /// (length, height) of the hole, mm
+    size: [(f64, f64); 2],
+}
+
+impl HoleC {
+    /// Wire path half straight length and radius at the side `s`: the wire runs half a kerf
+    /// inside the hole outline (the kerf of the tip for the tip / root size ratio, as the round
+    /// spar does).
+    fn wire(&self, s: usize, hk_of: &dyn Fn(f64) -> f64) -> (f64, f64) {
+        let ratio = if self.size[0].1 > 0.0 { self.size[1].1 / self.size[0].1 } else { 1.0 };
+        let hk = if s == 0 { hk_of(1.0) } else { hk_of(ratio) };
+        let (l, h) = self.size[s];
+        (((l - h) / 2.0).max(0.0), h / 2.0 - hk)
+    }
+}
+
 /// The prepared panel: all in the cut frame of the original, x from the trailing edge side
 /// of the block towards the leading edge, y from the table. Index 0 root, 1 tip.
 struct Geo {
@@ -642,6 +667,7 @@ struct Geo {
     block_len: f64,
     span: f64,
     spars: Vec<SparC>,
+    holes: Vec<HoleC>,
     bad_intermediate: bool,
 }
 
@@ -665,6 +691,8 @@ fn geometry(panel: &Panel, opt: &CutOptions, hk_of: &dyn Fn(f64) -> f64) -> Geo 
     // intermediate section (0x438de0): the cut stops (root part) or starts (tip part) at Z
     let mut span = panel.span;
     let mut bad_intermediate = false;
+    // the side replaced by the intermediate section and its interpolation factor
+    let mut mid_side: Option<(usize, f64)> = None;
     if opt.intermediate {
         if opt.intermediate_z > 0.0 && opt.intermediate_z < panel.span {
             let f = 1.0 - opt.intermediate_z / panel.span;
@@ -679,6 +707,7 @@ fn geometry(panel: &Panel, opt: &CutOptions, hk_of: &dyn Fn(f64) -> f64) -> Geo 
             xle[s] = mx;
             chord[s] = mc;
             span = if opt.intermediate_root_part { opt.intermediate_z } else { panel.span - opt.intermediate_z };
+            mid_side = Some((s, f));
         } else {
             bad_intermediate = true;
         }
@@ -838,7 +867,24 @@ fn geometry(panel: &Panel, opt: &CutOptions, hk_of: &dyn Fn(f64) -> f64) -> Geo 
             *l = v;
         }
     }
-    Geo { up, low, xle, hk, te1, te2, trim_x, le_m, block_len: bx, span, spars, bad_intermediate }
+    // lightening holes: the active ones that fit (the others are reported by `plan_panel`)
+    let mut holes = Vec::new();
+    if wing && panel.holes.iter().any(|h| h.active) {
+        let bad: Vec<usize> = panel.hole_problems().iter().map(|p| p.0).collect();
+        let r = panel.ratio();
+        for (i, h) in panel.holes.iter().enumerate() {
+            if !h.active || bad.contains(&i) {
+                continue;
+            }
+            let mut size = [h.size(false, r), h.size(true, r)];
+            if let Some((s, f)) = mid_side {
+                let (a, b) = (size[0], size[1]);
+                size[s] = ((a.0 - b.0) * f + b.0, (a.1 - b.1) * f + b.1);
+            }
+            holes.push(HoleC { num: i + 1, upper: h.from_upper, round: h.shape == HoleShape::Round, x0: xle[0] - h.position / 100.0 * chord[0], size });
+        }
+    }
+    Geo { up, low, xle, hk, te1, te2, trim_x, le_m, block_len: bx, span, spars, holes, bad_intermediate }
 }
 
 // ---------------------------------------------------------------- panel cut
@@ -943,6 +989,69 @@ impl Cutter<'_, '_> {
         self.eng.prof(pr, pt, "Rond articulation");
     }
 
+    /// The holes reached from this surface whose root centre lies on the root segment from
+    /// point `a` to point `b`, in the order the wire meets them; they are marked as done.
+    fn holes_on(&self, lower: bool, a: usize, b: usize, done: &mut [bool]) -> Vec<usize> {
+        let r = self.lists(lower).0;
+        let (xa, xb) = (r[a][0], r[b][0]);
+        let (lo, hi) = (xa.min(xb), xa.max(xb));
+        let mut v: Vec<usize> =
+            (0..self.g.holes.len()).filter(|&i| !done[i] && self.g.holes[i].upper == !lower && self.g.holes[i].x0 >= lo && self.g.holes[i].x0 <= hi).collect();
+        v.sort_by(|&i, &j| (self.g.holes[i].x0 - xa).abs().partial_cmp(&(self.g.holes[j].x0 - xa).abs()).unwrap_or(std::cmp::Ordering::Equal));
+        for &i in &v {
+            done[i] = true;
+        }
+        v
+    }
+
+    /// Lightening hole between the surface points `a` and `b`: the wire leaves the surface at
+    /// the hole position along a straight slit to the hole, goes once around it and comes back
+    /// along the slit. The tip point is taken at the same place of the tip segment, so root
+    /// and tip get the same number of points.
+    fn hole(&mut self, h: &HoleC, lower: bool, a: usize, b: usize) {
+        let g = self.g;
+        let ((h0, r0), (h1, r1)) = (h.wire(0, self.hk_of), h.wire(1, self.hk_of));
+        if r0 <= 0.0 || r1 <= 0.0 {
+            // smaller than the kerf: reported by `plan_panel`
+            return;
+        }
+        let (r, t) = if lower { (&g.low[0], &g.low[1]) } else { (&g.up[0], &g.up[1]) };
+        let span = r[b][0] - r[a][0];
+        let u = if span.abs() < 1e-12 { 0.0 } else { ((h.x0 - r[a][0]) / span).clamp(0.0, 1.0) };
+        let lerp = |p: P, q: P| -> P { [p[0] + (q[0] - p[0]) * u, p[1] + (q[1] - p[1]) * u] };
+        let (sr, st) = (lerp(r[a], r[b]), lerp(t[a], t[b]));
+        let dir = if lower { -1.0 } else { 1.0 };
+        let around = |s: usize, p: P, half: f64, rad: f64| -> Vec<P> {
+            let c = [p[0], (y_at(&g.up[s], p[0]) + y_at(&g.low[s], p[0])) / 2.0];
+            hole_outline(c, half, rad, h.round, dir)
+        };
+        let (lr, lt) = (around(0, sr, h0, r0), around(1, st, h1, r1));
+        let label = format!("Lightening hole {}", h.num);
+        self.eng.prof(sr, st, &label);
+        for i in 0..lr.len().min(lt.len()) {
+            self.eng.prof(lr[i], lt[i], &label);
+        }
+        self.eng.prof(sr, st, &label);
+    }
+
+    /// Cut the holes of this surface that lie between the points `a` and `b`.
+    fn holes_between(&mut self, lower: bool, a: usize, b: usize, done: &mut [bool]) {
+        for i in self.holes_on(lower, a, b, done) {
+            let h = self.g.holes[i].clone();
+            self.hole(&h, lower, a, b);
+        }
+    }
+
+    /// A hole of this surface that the walk did not meet (outside the cut surface points).
+    fn holes_missed(&mut self, lower: bool, done: &[bool]) {
+        for (i, h) in self.g.holes.iter().enumerate() {
+            let e = format!("Lightening hole {}: {}", h.num, "outside the cut surface");
+            if h.upper == !lower && !done[i] && !self.eng.errors.contains(&e) {
+                self.eng.errors.push(e);
+            }
+        }
+    }
+
     /// Surface cut first, from the trailing edge to the leading edge (0x43ac30).
     fn first_surface(&mut self, lower: bool) {
         let (r, t) = self.lists(lower);
@@ -952,7 +1061,11 @@ impl Cutter<'_, '_> {
         let name = if lower { L_LOWER } else { L_UPPER };
         let n = r.len();
         let mut si = 0;
+        let mut done = vec![false; self.g.holes.len()];
         for idx in (0..n).rev() {
+            if !done.is_empty() && idx + 1 < n {
+                self.holes_between(lower, idx + 1, idx, &mut done);
+            }
             match spars.get(si) {
                 // a spar with its own tip position is never cut here and the list does not move
                 // past it: the spars behind it on this surface are not cut either (0x43acd6)
@@ -968,6 +1081,9 @@ impl Cutter<'_, '_> {
                 }
             }
         }
+        if !done.is_empty() {
+            self.holes_missed(lower, &done);
+        }
     }
 
     /// Surface cut second, from the leading edge to the trailing edge (0x43b5d0).
@@ -979,7 +1095,11 @@ impl Cutter<'_, '_> {
         let name = if lower { L_LOWER } else { L_UPPER };
         let n = r.len();
         let mut si = 0;
+        let mut done = vec![false; self.g.holes.len()];
         for idx in 0..n {
+            if !done.is_empty() && idx > 0 {
+                self.holes_between(lower, idx - 1, idx, &mut done);
+            }
             self.eng.prof(r[idx], t[idx], &format!("{name}, point {idx}"));
             if let Some(sp) = spars.get(si) {
                 // same rule for a spar with its own tip position (0x43b6ee)
@@ -989,6 +1109,9 @@ impl Cutter<'_, '_> {
                     si += 1;
                 }
             }
+        }
+        if !done.is_empty() {
+            self.holes_missed(lower, &done);
         }
     }
 
@@ -1275,6 +1398,18 @@ pub fn plan_panel(panel: &Panel, table: &Table, foam: Option<&Foam>, opt: &CutOp
         res.errors.push(format!("Right block position greater than XD-XG size: {:.0}", e)); // 10008
     }
     res.errors.extend(eng.errors.iter().cloned());
+    // lightening holes that do not fit are not cut and stop the cut
+    for (i, why) in panel.hole_problems() {
+        res.errors.push(format!("Lightening hole {}: {}", i + 1, why));
+    }
+    if !g.holes.is_empty() {
+        let hk_of = |ratio: f64| half_kerf(foam, v, ratio);
+        for h in &g.holes {
+            if h.wire(0, &hk_of).1 <= 0.0 || h.wire(1, &hk_of).1 <= 0.0 {
+                res.errors.push(format!("Lightening hole {}: {}", h.num, "smaller than the kerf"));
+            }
+        }
+    }
     let heat = heat_for(foam, v);
     if foam.computed_heat && !(0.0..=99.0).contains(&heat) {
         res.errors.push(format!("Invalid power coefficient {:.0}", heat)); // 10027
