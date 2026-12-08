@@ -746,6 +746,12 @@ impl HotWingApp {
                         self.onboarding.start(false);
                         ui.close_menu();
                     }
+                    if ui.button(tr("Check for updates")).clicked() {
+                        self.updater.check_now(ctx.clone());
+                        // the answer comes in the status bar
+                        self.show_status = true;
+                        ui.close_menu();
+                    }
                     if ui.button(tr("About...")).clicked() {
                         self.dlg.about = true;
                         ui.close_menu();
@@ -776,27 +782,44 @@ impl HotWingApp {
                         ui.add_space(8.0);
                         self.view_selector(ui, bar, mid_y);
                     }
-                    // a newer version: being downloaded, in place, or only available
-                    match self.updater.state() {
-                        crate::update::State::Idle => {}
-                        crate::update::State::Downloading(v) => {
-                            ui.add_space(12.0);
-                            ui.label(trd(&format!("Downloading version {v}...")));
-                        }
-                        crate::update::State::Installed(v) => {
-                            ui.add_space(12.0);
-                            ui.label(egui::RichText::new(trd(&format!("Version {v} installed: restart to use it"))).strong());
-                        }
-                        crate::update::State::Available(v) => {
-                            ui.add_space(12.0);
-                            if ui.link(trd(&format!("Version {v} is available"))).on_hover_text(tr("Open the download page")).clicked() {
-                                ctx.open_url(egui::OpenUrl::new_tab(crate::update::RELEASES_PAGE));
-                            }
-                        }
-                    }
                 });
             });
         });
+    }
+
+    /// The notice about a newer version (being downloaded, in place, or only available), for
+    /// the status bar. Nothing is added when there is no newer version.
+    pub(crate) fn update_notice(&mut self, ui: &mut egui::Ui, size: f32) {
+        let text = |t: String| egui::RichText::new(t).size(size);
+        match self.updater.state() {
+            crate::update::State::Idle => {}
+            crate::update::State::Checking => {
+                ui.label(text(tr("Checking for updates...").to_string()));
+                ui.add_space(10.0);
+            }
+            crate::update::State::UpToDate(v) => {
+                ui.label(text(trd(&format!("HotWing is up to date (version {v})"))));
+                ui.add_space(10.0);
+            }
+            crate::update::State::Failed => {
+                ui.label(text(tr("The update check failed: GitHub could not be reached").to_string()));
+                ui.add_space(10.0);
+            }
+            crate::update::State::Downloading(v) => {
+                ui.label(text(trd(&format!("Downloading version {v}..."))));
+                ui.add_space(10.0);
+            }
+            crate::update::State::Installed(v) => {
+                ui.label(text(trd(&format!("Version {v} installed: restart to use it"))).strong());
+                ui.add_space(10.0);
+            }
+            crate::update::State::Available(v) => {
+                if ui.link(text(trd(&format!("Version {v} is available")))).on_hover_text(tr("Open the download page")).clicked() {
+                    ui.ctx().open_url(egui::OpenUrl::new_tab(crate::update::RELEASES_PAGE));
+                }
+                ui.add_space(10.0);
+            }
+        }
     }
 
     /// Change the interface look, and keep the choice in the settings file.
@@ -1138,6 +1161,7 @@ impl HotWingApp {
                 ui.separator();
                 let heat = self.last_cut.as_ref().filter(|c| c.errors.is_empty()).map(|c| trd(&format!("Heat {:.0} %", c.heat))).unwrap_or_default();
                 ui.label(heat);
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| self.update_notice(ui, 13.0));
             });
         });
     }

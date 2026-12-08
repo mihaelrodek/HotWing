@@ -284,6 +284,7 @@ impl HotWingApp {
                     }
                     ui.label(RichText::new(trd(&format!("Table: {}", self.settings.table().name))).size(11.5).color(p.text_muted));
                     ui.add_space(10.0);
+                    self.update_notice(ui, 11.5);
                     ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
                         ui.add_space(2.0);
                         ui.add(egui::Label::new(theme::muted(self.hint.clone()).size(11.5)).truncate());

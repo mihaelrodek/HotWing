@@ -2694,7 +2694,7 @@ fn about(app: &mut HotWingApp, ctx: &egui::Context) {
     let mut open = true;
     let mut done = false;
     win(tr("About HotWing")).open(&mut open).show(ctx, |ui| {
-        ui.heading(tr("HotWing - version 1.1"));
+        ui.heading(trd(&format!("HotWing - version {}", crate::update::VERSION)));
         ui.label(tr("Hot wire foam cutting: wing panels, shapes and blocks."));
         ui.label(tr("Wing designer for 4-axis hot-wire CNC foam cutters."));
         ui.label(tr("Cuts are sent to .cut scripts and 4-axis G-code, and can be watched on the virtual machine."));
@@ -5038,7 +5038,7 @@ mod modern {
         mwin(ctx, tr("About HotWing")).open(&mut open).show(ctx, |ui| {
             sheet(ui);
             ui.set_max_width(440.0);
-            ui.label(RichText::new(tr("HotWing - version 1.1")).size(19.0).color(theme::modern().text));
+            ui.label(RichText::new(trd(&format!("HotWing - version {}", crate::update::VERSION))).size(19.0).color(theme::modern().text));
             ui.add_space(4.0);
             ui.label(tr("Hot wire foam cutting: wing panels, shapes and blocks."));
             ui.label(tr("Wing designer for 4-axis hot-wire CNC foam cutters."));

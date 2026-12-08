@@ -1,6 +1,6 @@
 name: Release
 
-# Push a tag such as v1.1.0 to build the downloads for every system.
+# Push a tag such as v1.3.0 to build the downloads for every system.
 on:
   push:
     tags: ["v*"]
@@ -24,6 +24,8 @@ jobs:
     env:
       # oldest macOS the program starts on
       MACOSX_DEPLOYMENT_TARGET: "10.13"
+      # the version the program reports is the tag (see build.rs)
+      HOTWING_VERSION: ${{ github.ref_name }}
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
@@ -44,6 +46,8 @@ jobs:
           mkdir -p $APP/MacOS $APP/Resources
           cp target/${{ matrix.target }}/release/hotwing $APP/MacOS/hotwing
           cp packaging/macos/Info.plist $APP/Info.plist
+          V="${GITHUB_REF_NAME#v}"
+          /usr/libexec/PlistBuddy -c "Set :CFBundleShortVersionString $V" -c "Set :CFBundleVersion $V" $APP/Info.plist
           cp packaging/macos/HotWing.icns $APP/Resources/HotWing.icns
           cp README.md LICENSE dist/
           (cd dist && zip -r ../${{ matrix.name }}.zip .)

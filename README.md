@@ -180,8 +180,8 @@ cargo build --release
 Run the tests with `cargo test`.
 
 Every push is built and tested on Windows, macOS and Linux (`.github/workflows/ci.yml`). Pushing a
-tag such as `v1.1.0` builds the downloads and attaches them to a release
-(`.github/workflows/release.yml`).
+tag such as `v1.3.0` builds the downloads and attaches them to a release
+(`.github/workflows/release.yml`). A release build takes its version number from the tag.
 
 ## Project layout
 

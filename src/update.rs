@@ -21,6 +21,12 @@ pub enum State {
     /// nothing to show: not checked, up to date, or the check failed
     #[default]
     Idle,
+    /// a check asked for by the user is running
+    Checking,
+    /// a check asked for by the user found nothing newer than this version
+    UpToDate(String),
+    /// a check asked for by the user could not reach the release list
+    Failed,
     /// a newer version is being downloaded
     Downloading(String),
     /// the newer version is in place; it runs after a restart
@@ -41,6 +47,21 @@ impl Updater {
 
     /// Check on a background thread; `ctx` is asked to redraw when the state changes.
     pub fn start(&self, ctx: egui::Context) {
+        self.run(ctx, false);
+    }
+
+    /// The check the user asked for (Help menu): as `start`, but it also says that it is
+    /// checking, that the program is up to date, or that the check failed. A build from a
+    /// build folder is never replaced: it only gets the link to the download page.
+    pub fn check_now(&self, ctx: egui::Context) {
+        // a check or a download already runs, or the new version is already in place
+        if matches!(self.state(), State::Checking | State::Downloading(_) | State::Installed(_)) {
+            return;
+        }
+        self.run(ctx, true);
+    }
+
+    fn run(&self, ctx: egui::Context, manual: bool) {
         let state = self.state.clone();
         let set = move |s: State| {
             if let Ok(mut g) = state.lock() {
@@ -50,8 +71,23 @@ impl Updater {
         };
         std::thread::spawn(move || {
             remove_leftover();
-            let Ok(release) = latest_release() else { return };
+            if manual {
+                set(State::Checking);
+            }
+            let Ok(release) = latest_release() else {
+                if manual {
+                    set(State::Failed);
+                }
+                return;
+            };
             if !is_newer(&release.version, &current_version()) {
+                if manual {
+                    set(State::UpToDate(current_version()));
+                }
+                return;
+            }
+            if manual && is_dev_build() && std::env::var("HOTWING_UPDATE_FROM").is_err() {
+                set(State::Available(release.version));
                 return;
             }
             set(State::Downloading(release.version.clone()));
@@ -63,10 +99,14 @@ impl Updater {
     }
 }
 
+/// The version built into the program: the release tag for a release build, else the version
+/// in Cargo.toml (see `build.rs`).
+pub const VERSION: &str = env!("HOTWING_VERSION");
+
 /// The version of the running program. `HOTWING_UPDATE_FROM` replaces it, to try an update
 /// without waiting for a newer release.
 fn current_version() -> String {
-    std::env::var("HOTWING_UPDATE_FROM").ok().filter(|v| parse_version(v).is_some()).unwrap_or_else(|| env!("CARGO_PKG_VERSION").to_string())
+    std::env::var("HOTWING_UPDATE_FROM").ok().filter(|v| parse_version(v).is_some()).unwrap_or_else(|| VERSION.to_string())
 }
 
 /// True when the program runs from a build folder (`target/release`, `target/debug`): a

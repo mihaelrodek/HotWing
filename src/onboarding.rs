@@ -426,15 +426,16 @@ fn welcome(app: &mut HotWingApp, ctx: &egui::Context, look: &Look) -> Option<Sta
                 });
             }
             ui.add_space(20.0);
-            ui.horizontal(|ui| {
-                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    if ui.add(look.primary(tr(SHOW_ME_AROUND)).min_size(egui::vec2(0.0, h))).clicked() {
-                        next = Some(Stage::Tour(0));
-                    }
-                    if ui.add(egui::Button::new(tr(SKIP)).min_size(egui::vec2(0.0, h))).clicked() {
-                        next = Some(Stage::Off);
-                    }
-                });
+            // The main action in the middle, the way out below it and smaller.
+            ui.vertical_centered(|ui| {
+                if ui.add(look.primary(tr(SHOW_ME_AROUND)).min_size(egui::vec2(0.0, h))).clicked() {
+                    next = Some(Stage::Tour(0));
+                }
+                ui.add_space(6.0);
+                let skip = egui::Button::new(egui::RichText::new(tr(SKIP)).size(12.0).color(look.muted)).frame(false);
+                if ui.add(skip).clicked() {
+                    next = Some(Stage::Off);
+                }
             });
             ui.add_space(10.0);
             ui.vertical_centered(|ui| {

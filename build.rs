@@ -3,6 +3,13 @@
 
 fn main() {
     println!("cargo:rerun-if-changed=build.rs");
+    // The version the program reports and compares with the latest release. A release build
+    // takes it from the tag (`HOTWING_VERSION=v1.3.0`, set by the release workflow), so the
+    // program can never report an older version than the release it came from. Other builds
+    // use the version in Cargo.toml.
+    println!("cargo:rerun-if-env-changed=HOTWING_VERSION");
+    let version = std::env::var("HOTWING_VERSION").ok().map(|v| v.trim().trim_start_matches('v').to_string()).filter(|v| !v.is_empty()).unwrap_or_else(|| std::env::var("CARGO_PKG_VERSION").unwrap_or_default());
+    println!("cargo:rustc-env=HOTWING_VERSION={version}");
     println!("cargo:rerun-if-changed=packaging/windows/hotwing.ico");
     #[cfg(windows)]
     if std::env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("windows") {
