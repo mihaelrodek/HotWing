@@ -68,47 +68,46 @@ and write the same cut files. The choice is remembered.
 
 ## Download
 
-Get the file for your system from the [latest release](https://github.com/mihaelrodek/HotWing/releases/latest).
+One command installs HotWing for your user, adds it to your applications and starts it. It needs
+no administrator rights. Run the same command again to update.
+
+**Windows**: press <kbd>Win</kbd>, type `powershell`, press <kbd>Enter</kbd>, then paste:
+
+```powershell
+irm https://raw.githubusercontent.com/mihaelrodek/HotWing/main/install.ps1 | iex
+```
+
+**macOS and Linux**: open Terminal and paste:
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/mihaelrodek/HotWing/main/install.sh | sh
+```
+
+| System | Where it is installed | How to start it later |
+|---|---|---|
+| Windows | `%LOCALAPPDATA%\HotWing` | Start menu or desktop shortcut *HotWing* |
+| macOS | `~/Applications/HotWing.app` | Launchpad or Spotlight |
+| Linux | `~/.local/share/hotwing` | Applications menu, or `~/.local/bin/hotwing` |
+
+### Download by hand
+
+Prefer a file? Download it, unpack it and start `hotwing.exe` (Windows), `HotWing.app` (macOS) or
+`hotwing` (Linux). The program is one file and needs no installer.
 
 | System | Versions | File |
 |---|---|---|
-| Windows | 10 and 11, 64-bit Intel/AMD | `hotwing-windows-x64.zip` |
-| Windows on ARM | 10 and 11 | `hotwing-windows-arm64.zip` |
-| macOS | 10.13 and later, Apple Silicon | `hotwing-macos-apple-silicon.zip` |
-| macOS | 10.13 and later, Intel | `hotwing-macos-intel.zip` |
-| Linux | Ubuntu 22.04+, Debian 12+, Fedora, Arch (X11 or Wayland), x64 | `hotwing-linux-x64.tar.gz` |
-| Linux | same, ARM64 | `hotwing-linux-arm64.tar.gz` |
+| Windows | 10 and 11, 64-bit Intel/AMD | [hotwing-windows-x64.zip](https://github.com/mihaelrodek/HotWing/releases/latest/download/hotwing-windows-x64.zip) |
+| Windows on ARM | 10 and 11 | [hotwing-windows-arm64.zip](https://github.com/mihaelrodek/HotWing/releases/latest/download/hotwing-windows-arm64.zip) |
+| macOS | 10.13 and later, Apple Silicon | [hotwing-macos-apple-silicon.zip](https://github.com/mihaelrodek/HotWing/releases/latest/download/hotwing-macos-apple-silicon.zip) |
+| macOS | 10.13 and later, Intel | [hotwing-macos-intel.zip](https://github.com/mihaelrodek/HotWing/releases/latest/download/hotwing-macos-intel.zip) |
+| Linux | Ubuntu 22.04+, Debian 12+, Fedora, Arch (X11 or Wayland), x64 | [hotwing-linux-x64.tar.gz](https://github.com/mihaelrodek/HotWing/releases/latest/download/hotwing-linux-x64.tar.gz) |
+| Linux | same, ARM64 | [hotwing-linux-arm64.tar.gz](https://github.com/mihaelrodek/HotWing/releases/latest/download/hotwing-linux-arm64.tar.gz) |
 
-Or from a terminal.
+The program draws with OpenGL 2 or later. The downloads are not code-signed, so a file downloaded
+by hand gets a warning the first time:
 
-**Windows** (PowerShell or Command Prompt):
-
-```powershell
-curl.exe -L -o hotwing.zip https://github.com/mihaelrodek/HotWing/releases/latest/download/hotwing-windows-x64.zip
-tar -xf hotwing.zip
-.\hotwing.exe
-```
-
-**macOS** (Apple Silicon):
-
-```sh
-curl -L -o hotwing.zip https://github.com/mihaelrodek/HotWing/releases/latest/download/hotwing-macos-apple-silicon.zip
-unzip hotwing.zip && open HotWing.app
-```
-
-**Linux** (x64):
-
-```sh
-curl -L https://github.com/mihaelrodek/HotWing/releases/latest/download/hotwing-linux-x64.tar.gz | tar -xz
-./hotwing
-```
-
-The program is one file and needs no installer. It draws with OpenGL 2 or later.
-
-The downloads are not code-signed:
-
-- **Windows** shows a SmartScreen warning. Choose *More info*, then *Run anyway*.
-- **macOS** refuses a double-click the first time. Right-click `HotWing.app`, then choose *Open*.
+- **Windows** shows SmartScreen. Choose *More info*, then *Run anyway*.
+- **macOS** refuses a double-click. Right-click `HotWing.app`, then choose *Open*.
 
 ## Use
 
@@ -198,7 +197,19 @@ HotWing je program za projektiranje krila modela zrakoplova i rezanje pjene vru�
 s 4 osi. Odaberete profile, zadate tetive, raspon i panele, provjerite rez na virtualnom stroju i
 spremite ga kao `.cut` skriptu ili G-kod za svoj kontroler. Program radi na Windowsima, macOS-u i
 Linuxu. Sučelje je na osam jezika, među njima hrvatskom, u klasičnom ili modernom izgledu.
-Program je otvorenog koda i besplatan. Preuzimanje je u odjeljku [Download](#download).
+Program je otvorenog koda i besplatan.
+
+Instalacija jednom naredbom. Windows (u PowerShellu):
+
+```powershell
+irm https://raw.githubusercontent.com/mihaelrodek/HotWing/main/install.ps1 | iex
+```
+
+macOS i Linux (u Terminalu):
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/mihaelrodek/HotWing/main/install.sh | sh
+```
 
 ## Author
 
