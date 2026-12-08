@@ -58,6 +58,10 @@ impl Updater {
         if matches!(self.state(), State::Checking | State::Downloading(_) | State::Installed(_)) {
             return;
         }
+        // set here, not in the thread: the caller must not see the answer of an earlier check
+        if let Ok(mut g) = self.state.lock() {
+            *g = State::Checking;
+        }
         self.run(ctx, true);
     }
 

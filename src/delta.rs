@@ -291,7 +291,7 @@ fn draw(ui: &mut egui::Ui, inp: &Inputs, valid: bool) {
     let (resp, painter) = ui.allocate_painter(egui::vec2(440.0, 270.0), egui::Sense::hover());
     let r = resp.rect;
     painter.rect_filled(r, 0.0, bg);
-    painter.rect_stroke(r, 0.0, Stroke::new(1.0, grid), egui::StrokeKind::Inside);
+    painter.rect_stroke(r, 0.0, Stroke::new(1.0_f32, grid), egui::StrokeKind::Inside);
     if !valid {
         return;
     }
@@ -306,21 +306,21 @@ fn draw(ui: &mut egui::Ui, inp: &Inputs, valid: bool) {
     let outline = [pt(0.0, 0.0), pt(b, total), pt(b, total + ct), pt(0.0, cr)];
     painter.add(egui::Shape::convex_polygon(outline.to_vec(), fill, Stroke::NONE));
     // centre line (the root edge)
-    painter.line_segment([pt(0.0, xmin - 0.04 * (xmax - xmin)), pt(0.0, xmax + 0.04 * (xmax - xmin))], Stroke::new(1.0, grid));
+    painter.line_segment([pt(0.0, xmin - 0.04 * (xmax - xmin)), pt(0.0, xmax + 0.04 * (xmax - xmin))], Stroke::new(1.0_f32, grid));
     let font = egui::FontId::proportional(11.0);
     let j = inp.joints();
     for (k, &y) in j.iter().enumerate() {
         let le = inp.total_sweep() * y / b;
-        painter.line_segment([pt(y, le), pt(y, le + inp.chord_at(y))], Stroke::new(1.0, joint));
+        painter.line_segment([pt(y, le), pt(y, le + inp.chord_at(y))], Stroke::new(1.0_f32, joint));
         if k + 1 < j.len() {
             let ym = (y + j[k + 1]) / 2.0;
             let lm = total * ym / b + inp.chord_at(ym) / 2.0;
             painter.text(pt(ym, lm), egui::Align2::CENTER_CENTER, format!("T{}", k + 1), font.clone(), ink);
         }
     }
-    painter.line_segment([pt(0.0, 0.0), pt(b, total)], Stroke::new(2.0, ink));
-    painter.line_segment([pt(0.0, cr), pt(b, total + ct)], Stroke::new(2.0, ink));
-    painter.line_segment([pt(b, total), pt(b, total + ct)], Stroke::new(1.0, ink));
+    painter.line_segment([pt(0.0, 0.0), pt(b, total)], Stroke::new(2.0_f32, ink));
+    painter.line_segment([pt(0.0, cr), pt(b, total + ct)], Stroke::new(2.0_f32, ink));
+    painter.line_segment([pt(b, total), pt(b, total + ct)], Stroke::new(1.0_f32, ink));
     painter.text(pt(0.0, 0.0) + egui::vec2(4.0, -3.0), egui::Align2::LEFT_BOTTOM, tr("Leading edge"), font.clone(), ink);
     painter.text(pt(0.0, cr) + egui::vec2(4.0, 3.0), egui::Align2::LEFT_TOP, tr("Trailing edge"), font.clone(), ink);
     painter.text(Pos2::new(r.left() + 4.0, r.bottom() - 3.0), egui::Align2::LEFT_BOTTOM, tr("Root"), font.clone(), ink);

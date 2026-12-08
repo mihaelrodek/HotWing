@@ -138,7 +138,7 @@ fn draw_preview(ui: &mut egui::Ui, a: &Airfoil) {
         (Color32::WHITE, Color32::GRAY, Color32::from_gray(225), Color32::RED, Color32::from_rgb(0, 170, 0), Color32::GRAY)
     };
     painter.rect_filled(rect, 4.0, bg);
-    painter.rect_stroke(rect, 4.0, Stroke::new(1.0, edge), egui::StrokeKind::Inside);
+    painter.rect_stroke(rect, 4.0, Stroke::new(1.0_f32, edge), egui::StrokeKind::Inside);
     let all = || a.upper.iter().chain(a.lower.iter());
     let (mut x0, mut x1, mut y0, mut y1) = (f64::MAX, f64::MIN, f64::MAX, f64::MIN);
     for p in all() {
@@ -159,14 +159,14 @@ fn draw_preview(ui: &mut egui::Ui, a: &Airfoil) {
     // chord line and a light grid at every tenth of the chord
     for k in 0..=10 {
         let x = x0 + (x1 - x0) * k as f64 / 10.0;
-        painter.vline(map(&[x, 0.0]).x, rect.y_range(), Stroke::new(1.0, grid));
+        painter.vline(map(&[x, 0.0]).x, rect.y_range(), Stroke::new(1.0_f32, grid));
     }
-    painter.hline(rect.x_range(), map(&[0.0, 0.0]).y, Stroke::new(1.0, grid));
+    painter.hline(rect.x_range(), map(&[0.0, 0.0]).y, Stroke::new(1.0_f32, grid));
     let mean_pts: Vec<Pos2> = a.mean_line().iter().map(map).collect();
     if mean_pts.len() > 1 {
-        painter.extend(Shape::dashed_line(&mean_pts, Stroke::new(1.0, mean), 5.0, 4.0));
+        painter.extend(Shape::dashed_line(&mean_pts, Stroke::new(1.0_f32, mean), 5.0, 4.0));
     }
-    let w = if modern { 2.0 } else { 1.5 };
+    let w: f32 = if modern { 2.0 } else { 1.5 };
     painter.add(Shape::line(a.upper.iter().map(map).collect(), Stroke::new(w, up)));
     painter.add(Shape::line(a.lower.iter().map(map).collect(), Stroke::new(w, lo)));
 }

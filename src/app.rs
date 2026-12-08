@@ -87,6 +87,8 @@ pub struct HotWingApp {
     pub untitled: usize,
     /// the search for a newer version, and what became of it
     pub updater: crate::update::Updater,
+    /// the user asked for an update check and has not seen its answer yet
+    pub update_asked: bool,
     /// the welcome card and the tour of the window
     pub onboarding: crate::onboarding::Onboarding,
 }
@@ -148,6 +150,7 @@ impl HotWingApp {
             screenshot: screenshot.map(|p| Screenshot { path: p, frames: 0, requested: false }),
             untitled: 1,
             updater: crate::update::Updater::default(),
+            update_asked: false,
             onboarding: crate::onboarding::Onboarding::default(),
         };
         // first start: the welcome card (never while a picture of the window is taken)
@@ -176,6 +179,10 @@ impl HotWingApp {
             "spars" => app.dlg.spars = Some((app.project.panel().spars.clone(), 0)),
             "ellipse" => app.dlg.ellipse = Some(crate::dialogs::EllipseState::new(app.project.panel())),
             "about" => app.dlg.about = true,
+            "updates" => {
+                app.updater.check_now(cc.egui_ctx.clone());
+                app.update_asked = true;
+            }
             "airfoils" => app.dlg.airfoils = Some(crate::airfoils::State::new(&app)),
             "delta" => app.dlg.delta = Some(crate::delta::State::new(&app)),
             "lightening" => app.dlg.lightening = Some(crate::lightening::State::new(&app)),
@@ -218,6 +225,23 @@ impl HotWingApp {
 
     pub fn info(&mut self, title: &str, text: impl Into<String>) {
         self.dlg.message = Some((tr(title).to_string(), trd(&text.into())));
+    }
+
+    /// The answer to "Check for updates", as a message window, once the check has ended.
+    fn update_answer(&mut self) {
+        if !self.update_asked {
+            return;
+        }
+        use crate::update::State;
+        let text = match self.updater.state() {
+            State::Idle | State::Checking | State::Downloading(_) => return,
+            State::UpToDate(v) => format!("HotWing is up to date (version {v})"),
+            State::Failed => "The update check failed: GitHub could not be reached".to_string(),
+            State::Installed(v) => format!("Version {v} installed: restart to use it"),
+            State::Available(v) => format!("Version {v} is available"),
+        };
+        self.update_asked = false;
+        self.info("Check for updates", text);
     }
 
     pub fn foam(&self) -> Option<&crate::config::Foam> {
@@ -748,8 +772,8 @@ impl HotWingApp {
                     }
                     if ui.button(tr("Check for updates")).clicked() {
                         self.updater.check_now(ctx.clone());
-                        // the answer comes in the status bar
-                        self.show_status = true;
+                        // the answer comes as a message, see `update_answer`
+                        self.update_asked = true;
                         ui.close_menu();
                     }
                     if ui.button(tr("About...")).clicked() {
@@ -1411,6 +1435,7 @@ impl eframe::App for HotWingApp {
         self.toolbars(ctx);
         self.status(ctx);
         self.central(ctx);
+        self.update_answer();
         crate::dialogs::show_all(self, ctx);
         crate::onboarding::show(self, ctx);
         if self.screenshot.is_some() && std::env::var("HOTWING_DIALOG").as_deref() == Ok("widgets") {
