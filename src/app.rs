@@ -81,6 +81,8 @@ pub struct HotWingApp {
     pub cnc_extra: Option<(Vec<crate::cnc::PanelCut>, crate::cnc::DocCut)>,
     pub screenshot: Option<Screenshot>,
     pub untitled: usize,
+    /// the search for a newer version, and what became of it
+    pub updater: crate::update::Updater,
 }
 
 impl HotWingApp {
@@ -139,7 +141,13 @@ impl HotWingApp {
             cnc_extra: None,
             screenshot: screenshot.map(|p| Screenshot { path: p, frames: 0, requested: false }),
             untitled: 1,
+            updater: crate::update::Updater::default(),
         };
+        // a newer version: never while a picture of the window is taken, never for a build folder
+        // (unless `HOTWING_UPDATE_FROM` asks for a try)
+        if app.screenshot.is_none() && app.settings.auto_update && (!crate::update::is_dev_build() || std::env::var("HOTWING_UPDATE_FROM").is_ok()) {
+            app.updater.start(cc.egui_ctx.clone());
+        }
         if let Some(p) = open {
             app.open_path(p);
         }
@@ -724,6 +732,24 @@ impl HotWingApp {
                         ui.add_space(8.0);
                         self.view_selector(ui, bar, mid_y);
                     }
+                    // a newer version: being downloaded, in place, or only available
+                    match self.updater.state() {
+                        crate::update::State::Idle => {}
+                        crate::update::State::Downloading(v) => {
+                            ui.add_space(12.0);
+                            ui.label(trd(&format!("Downloading version {v}...")));
+                        }
+                        crate::update::State::Installed(v) => {
+                            ui.add_space(12.0);
+                            ui.label(egui::RichText::new(trd(&format!("Version {v} installed: restart to use it"))).strong());
+                        }
+                        crate::update::State::Available(v) => {
+                            ui.add_space(12.0);
+                            if ui.link(trd(&format!("Version {v} is available"))).on_hover_text(tr("Open the download page")).clicked() {
+                                ctx.open_url(egui::OpenUrl::new_tab(crate::update::RELEASES_PAGE));
+                            }
+                        }
+                    }
                 });
             });
         });
@@ -1100,7 +1126,8 @@ impl HotWingApp {
 
     fn pane_body(&mut self, ui: &mut egui::Ui, which: View) {
         let id = if which == View::Wing { "wing_scroll" } else { "profile_scroll" };
-        egui::ScrollArea::both().id_salt(id).auto_shrink([false, false]).show(ui, |ui| {
+        let nav = pane_navigation(ui);
+        let out = egui::ScrollArea::both().id_salt(id).auto_shrink([false, false]).show(ui, |ui| {
             let r = if which == View::Profile {
                 let paths = self.last_cut.as_ref().map(|c| (c.root_path.as_slice(), c.tip_path.as_slice()));
                 views::profile_view(ui, &self.project, &self.settings.colors, &self.flags, self.zoom_profile, paths)
@@ -1122,6 +1149,36 @@ impl HotWingApp {
             }
             r.context_menu(|ui| self.panel_popup(ui));
         });
+        self.navigate_pane(ui.ctx(), which, nav, out.id, out.state, out.inner_rect);
+    }
+
+    /// Zoom and move a drawing as the mouse asked (see `pane_navigation`).
+    fn navigate_pane(&mut self, ctx: &egui::Context, which: View, nav: PaneNav, id: egui::Id, mut state: egui::scroll_area::State, view: egui::Rect) {
+        let zoom = if which == View::Wing { &mut self.zoom_wing } else { &mut self.zoom_profile };
+        if nav.fit {
+            *zoom = 0.0;
+            ctx.request_repaint();
+            return;
+        }
+        if nav.zoom == 1.0 && nav.pan == egui::Vec2::ZERO {
+            return;
+        }
+        if nav.zoom != 1.0 {
+            // the scale the drawing was made with, also when it was fitted to the window
+            let key = egui::Id::new(if which == View::Wing { "wing_view_scale" } else { "profile_view_scale" });
+            let Some(scale) = ctx.data(|d| d.get_temp::<f32>(key)) else { return };
+            let now = scale / views::PT_PER_MM;
+            let next = (now * nav.zoom).clamp(0.01, 50.0);
+            *zoom = next;
+            // keep the point under the mouse where it is; the margins of a drawing do not grow
+            let margin = if which == View::Wing { egui::vec2(70.0, 30.0) } else { egui::vec2(90.0, 40.0) };
+            let at = nav.at.unwrap_or(view.center()) - view.min;
+            state.offset = (state.offset + at - margin) * (next / now) + margin - at;
+        }
+        state.offset -= nav.pan;
+        state.offset = state.offset.max(egui::Vec2::ZERO);
+        state.store(ctx, id);
+        ctx.request_repaint();
     }
 
     fn central(&mut self, ctx: &egui::Context) {
@@ -1398,4 +1455,55 @@ pub fn import_shape_panel(panel: &mut crate::model::Panel, bytes: &[u8], is_plt:
     panel.tip = panel.root.clone();
     panel.sync();
     r
+}
+
+/// What the mouse asks of the drawing under it.
+pub(crate) struct PaneNav {
+    /// factor for the size of the drawing (1 = unchanged)
+    pub(crate) zoom: f32,
+    /// how far to move the drawing, in points
+    pub(crate) pan: egui::Vec2,
+    /// show the whole drawing
+    pub(crate) fit: bool,
+    /// where the mouse is
+    pub(crate) at: Option<egui::Pos2>,
+}
+
+/// Read the mouse over a drawing pane: the wheel or a pinch zooms, a trackpad scroll or a drag
+/// with the middle button moves, a double click with the middle button fits the drawing.
+/// Called before the pane is drawn, so that its scroll area does not use the wheel itself.
+pub(crate) fn pane_navigation(ui: &mut egui::Ui) -> PaneNav {
+    let mut nav = PaneNav { zoom: 1.0, pan: egui::Vec2::ZERO, fit: false, at: None };
+    if !ui.rect_contains_pointer(ui.available_rect_before_wrap()) {
+        return nav;
+    }
+    // a wheel turns in steps (lines), a trackpad scrolls in points: remember which one it is,
+    // because the movement goes on for some frames after the last event
+    let key = egui::Id::new("pane_wheel_is_mouse");
+    let mut mouse: bool = ui.ctx().data(|d| d.get_temp(key)).unwrap_or(true);
+    ui.input_mut(|i| {
+        nav.at = i.pointer.hover_pos();
+        for e in &i.events {
+            if let egui::Event::MouseWheel { unit, .. } = e {
+                mouse = *unit != egui::MouseWheelUnit::Point;
+            }
+        }
+        nav.zoom = i.zoom_delta(); // pinch, or the wheel with Ctrl / Cmd
+        let scroll = std::mem::take(&mut i.smooth_scroll_delta);
+        if mouse {
+            nav.zoom *= (scroll.y * 0.004).exp();
+            nav.pan.x += scroll.x; // the wheel with Shift
+        } else {
+            nav.pan += scroll;
+        }
+        if i.pointer.button_down(egui::PointerButton::Middle) {
+            nav.pan += i.pointer.delta();
+        }
+        nav.fit = i.pointer.button_double_clicked(egui::PointerButton::Middle);
+    });
+    ui.ctx().data_mut(|d| d.insert_temp(key, mouse));
+    if ui.input(|i| i.pointer.button_down(egui::PointerButton::Middle)) {
+        ui.ctx().set_cursor_icon(egui::CursorIcon::Grabbing);
+    }
+    nav
 }

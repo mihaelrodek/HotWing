@@ -11,7 +11,7 @@ Free and open source, for Windows, macOS and Linux.
 [![License: GPL v3](https://img.shields.io/badge/license-GPLv3-blue.svg)](LICENSE)
 ![Rust 1.88+](https://img.shields.io/badge/rust-1.88%2B-orange.svg)
 
-[Download](#download) · [What it does](#what-it-does) · [Build](#build-from-source) · [Author](#author) · [Hrvatski](#hrvatski)
+[Download](#download) · [What it does](#what-it-does) · [Build](#build-from-source) · [Author](#author)
 
 Made by [Kodek](https://kodek.hr/)
 
@@ -89,6 +89,15 @@ curl -fsSL https://raw.githubusercontent.com/mihaelrodek/HotWing/main/install.sh
 | macOS | `~/Applications/HotWing.app` | Launchpad or Spotlight |
 | Linux | `~/.local/share/hotwing` | Applications menu, or `~/.local/bin/hotwing` |
 
+### Updates
+
+HotWing updates itself. When it starts, it asks GitHub for the latest release. If there is a newer
+one, it downloads it in the background and puts it in place; the top bar then says *Version …
+installed: restart to use it*. Nothing else is sent, and the program works the same without a
+network. Turn it off in HotWing → *Options*: *Detection of new HotWing versions through the net*.
+
+If the program's folder cannot be written, the top bar shows a link to the download page instead.
+
 ### Download by hand
 
 Prefer a file? Download it, unpack it and start `hotwing.exe` (Windows), `HotWing.app` (macOS) or
@@ -122,6 +131,19 @@ hotwing [project.hotwing] [--lang hr|en|de|fr|it|es|sl|pl] [--ui classic|modern|
 | `--ui …` | Picks the interface and, for modern, the theme |
 | `--screenshot shot.png` | Saves a picture of the window and exits |
 
+### Moving around a drawing
+
+| Action | Effect |
+|---|---|
+| Mouse wheel, or pinch on a trackpad | Zoom in and out around the pointer |
+| <kbd>Ctrl</kbd> / <kbd>Cmd</kbd> + wheel | Zoom |
+| <kbd>Shift</kbd> + wheel | Move left and right |
+| Two-finger scroll on a trackpad | Move |
+| Drag with the middle button, or with the left button | Move |
+| Double click with the middle button | Show the whole drawing (*Fit*) |
+
+The *Profile* and *Wing* boxes in the tool bar show the zoom and set it to a fixed value.
+
 The language is also under View → *Jezik / Language*, the interface under View → *Interface*.
 
 Settings are kept in:
@@ -151,7 +173,7 @@ cargo build --release
 Run the tests with `cargo test`.
 
 Every push is built and tested on Windows, macOS and Linux (`.github/workflows/ci.yml`). Pushing a
-tag such as `v1.0.0` builds the downloads and attaches them to a release
+tag such as `v1.1.0` builds the downloads and attaches them to a release
 (`.github/workflows/release.yml`).
 
 ## Project layout
@@ -190,26 +212,6 @@ Issues and pull requests are welcome.
 - **A change to cutting:** add a test in `src/tests.rs`. Cut files must not change by accident.
 
 Run `cargo test` before you open a pull request.
-
-## Hrvatski
-
-HotWing je program za projektiranje krila modela zrakoplova i rezanje pjene vrućom žicom na CNC stroju
-s 4 osi. Odaberete profile, zadate tetive, raspon i panele, provjerite rez na virtualnom stroju i
-spremite ga kao `.cut` skriptu ili G-kod za svoj kontroler. Program radi na Windowsima, macOS-u i
-Linuxu. Sučelje je na osam jezika, među njima hrvatskom, u klasičnom ili modernom izgledu.
-Program je otvorenog koda i besplatan.
-
-Instalacija jednom naredbom. Windows (u PowerShellu):
-
-```powershell
-irm https://raw.githubusercontent.com/mihaelrodek/HotWing/main/install.ps1 | iex
-```
-
-macOS i Linux (u Terminalu):
-
-```sh
-curl -fsSL https://raw.githubusercontent.com/mihaelrodek/HotWing/main/install.sh | sh
-```
 
 ## Author
 

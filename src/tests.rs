@@ -1843,3 +1843,60 @@ fn a_language_translates_fixed_and_built_texts() {
     }
     i18n::set_lang(Lang::Hr);
 }
+
+mod pane_mouse {
+    use egui::{pos2, vec2, Event, MouseWheelUnit, PointerButton, RawInput, Rect};
+
+    /// One frame with the given events; returns what the pane read from the mouse.
+    fn frame(ctx: &egui::Context, events: Vec<Event>) -> (f32, egui::Vec2, bool) {
+        let input = RawInput { screen_rect: Some(Rect::from_min_size(pos2(0.0, 0.0), vec2(800.0, 600.0))), events, ..Default::default() };
+        let mut got = (1.0, egui::Vec2::ZERO, false);
+        let _ = ctx.run(input, |ctx| {
+            egui::CentralPanel::default().show(ctx, |ui| {
+                let nav = crate::app::pane_navigation(ui);
+                got = (nav.zoom, nav.pan, nav.fit);
+                if nav.at.is_some() {
+                    assert_eq!(ui.input(|i| i.smooth_scroll_delta), egui::Vec2::ZERO, "the scroll area must not use the wheel too");
+                }
+            });
+        });
+        got
+    }
+
+    fn wheel(unit: MouseWheelUnit, y: f32) -> Event {
+        Event::MouseWheel { unit, delta: vec2(0.0, y), modifiers: Default::default() }
+    }
+
+    #[test]
+    fn wheel_zooms_trackpad_moves_middle_button_drags() {
+        let ctx = egui::Context::default();
+        let at = pos2(400.0, 300.0);
+        frame(&ctx, vec![Event::PointerMoved(at)]);
+        // mouse wheel, away from the user: the drawing grows; towards: it shrinks
+        let (zoom, pan, _) = frame(&ctx, vec![wheel(MouseWheelUnit::Line, 1.0)]);
+        assert!(zoom > 1.0 && pan == egui::Vec2::ZERO, "zoom {zoom} pan {pan:?}");
+        for _ in 0..60 {
+            frame(&ctx, vec![]); // let the smooth scroll run out
+        }
+        let (zoom, _, _) = frame(&ctx, vec![wheel(MouseWheelUnit::Line, -1.0)]);
+        assert!(zoom < 1.0, "zoom {zoom}");
+        for _ in 0..60 {
+            frame(&ctx, vec![]);
+        }
+        // trackpad scroll: the drawing moves, its size stays
+        let (zoom, pan, _) = frame(&ctx, vec![wheel(MouseWheelUnit::Point, 30.0)]);
+        assert!(zoom == 1.0 && pan.y > 0.0, "zoom {zoom} pan {pan:?}");
+        for _ in 0..60 {
+            frame(&ctx, vec![]);
+        }
+        // middle button held and moved: the drawing follows the mouse
+        let press = |pressed| Event::PointerButton { pos: at, button: PointerButton::Middle, pressed, modifiers: Default::default() };
+        frame(&ctx, vec![press(true)]);
+        let (zoom, pan, _) = frame(&ctx, vec![Event::PointerMoved(pos2(420.0, 310.0))]);
+        assert_eq!((zoom, pan), (1.0, vec2(20.0, 10.0)));
+        frame(&ctx, vec![press(false)]);
+        // mouse outside the window: nothing
+        frame(&ctx, vec![Event::PointerGone]);
+        assert_eq!(frame(&ctx, vec![wheel(MouseWheelUnit::Line, 1.0)]), (1.0, egui::Vec2::ZERO, false));
+    }
+}

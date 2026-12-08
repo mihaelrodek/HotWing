@@ -19,6 +19,7 @@ mod profile;
 #[cfg(test)]
 mod tests;
 mod theme;
+mod update;
 mod views;
 
 use std::path::PathBuf;

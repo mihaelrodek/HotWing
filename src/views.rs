@@ -387,6 +387,8 @@ pub fn profile_view(
     } else {
         zoom * PT_PER_MM
     };
+    // kept for zooming with the mouse: the scale in use, also when the drawing is fitted
+    ui.ctx().data_mut(|d| d.insert_temp(egui::Id::new("profile_view_scale"), scale));
     let h = fixed_h + by * scale * rows;
     let size = Vec2::new((w_mm * scale + margin_l + 30.0).max(avail.x), h.max(avail.y));
     let (resp, painter) = ui.allocate_painter(size, Sense::click());
@@ -498,6 +500,8 @@ pub fn wing_view(ui: &mut egui::Ui, project: &Project, flags: &ViewFlags, zoom: 
     } else {
         zoom * PT_PER_MM
     };
+    // kept for zooming with the mouse: the scale in use, also when the drawing is fitted
+    ui.ctx().data_mut(|d| d.insert_temp(egui::Id::new("wing_view_scale"), scale));
     let top_h = (max_x - min_x) as f32 * scale;
     let front_h = (max_y - min_y) as f32 * scale;
     let draw_px = width_mm as f32 * scale + margin_l + 30.0;

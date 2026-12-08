@@ -239,6 +239,9 @@ pub struct Settings {
     /// variant of the modern interface: dark (the default) or light
     #[serde(default = "default_true")]
     pub modern_dark: bool,
+    /// look for a newer version at start, download it and use it after a restart
+    #[serde(default = "default_true")]
+    pub auto_update: bool,
 }
 
 fn default_true() -> bool {
@@ -260,6 +263,7 @@ impl Default for Settings {
             language: crate::i18n::Lang::default(),
             ui_mode: crate::theme::UiMode::default(),
             modern_dark: true,
+            auto_update: true,
         }
     }
 }

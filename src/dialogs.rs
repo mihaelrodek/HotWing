@@ -1859,7 +1859,7 @@ fn files(app: &mut HotWingApp, ctx: &egui::Context) {
             }
             ui.end_row();
         });
-        ui.add_enabled(false, egui::Checkbox::new(&mut s.check_new_version, tr("Detection of new HotWing versions through the net")));
+        ui.checkbox(&mut s.auto_update, tr("Detection of new HotWing versions through the net")).on_hover_text(tr("HotWing asks GitHub for a newer version when it starts, downloads it and uses it after a restart."));
         ui.separator();
         ui.horizontal_top(|ui| {
             egui::Grid::new("colr").num_columns(2).show(ui, |ui| {
@@ -2635,7 +2635,7 @@ fn about(app: &mut HotWingApp, ctx: &egui::Context) {
     let mut open = true;
     let mut done = false;
     win(tr("About HotWing")).open(&mut open).show(ctx, |ui| {
-        ui.heading(tr("HotWing - version 1.0"));
+        ui.heading(tr("HotWing - version 1.1"));
         ui.label(tr("Hot wire foam cutting: wing panels, shapes and blocks."));
         ui.label(tr("Wing designer for 4-axis hot-wire CNC foam cutters."));
         ui.label(tr("Cuts are sent to .cut scripts and 4-axis G-code, and can be watched on the virtual machine."));
@@ -4075,7 +4075,7 @@ mod modern {
                     ui.end_row();
                 });
                 ui.add_space(4.0);
-                ui.add_enabled_ui(false, |ui| switch(ui, &mut s.check_new_version, tr("Detection of new HotWing versions through the net")));
+                switch(ui, &mut s.auto_update, tr("Detection of new HotWing versions through the net")).on_hover_text(tr("HotWing asks GitHub for a newer version when it starts, downloads it and uses it after a restart."));
             });
             ui.add_space(10.0);
             body(ui, |ui| ui.horizontal_top(|ui| {
@@ -4949,7 +4949,7 @@ mod modern {
         mwin(ctx, tr("About HotWing")).open(&mut open).show(ctx, |ui| {
             sheet(ui);
             ui.set_max_width(440.0);
-            ui.label(RichText::new(tr("HotWing - version 1.0")).size(19.0).color(theme::modern().text));
+            ui.label(RichText::new(tr("HotWing - version 1.1")).size(19.0).color(theme::modern().text));
             ui.add_space(4.0);
             ui.label(tr("Hot wire foam cutting: wing panels, shapes and blocks."));
             ui.label(tr("Wing designer for 4-axis hot-wire CNC foam cutters."));

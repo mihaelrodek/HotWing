@@ -1,6 +1,6 @@
 name: Release
 
-# Push a tag such as v1.0.0 to build the downloads for every system.
+# Push a tag such as v1.1.0 to build the downloads for every system.
 on:
   push:
     tags: ["v*"]
